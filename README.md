@@ -1,0 +1,36 @@
+# TizenBrew shortcuts
+
+Samsung TV home screen icons that open one [TizenBrew](https://github.com/reisxd/TizenBrew) module directly.
+Each shortcut is a tiny app. It contains nothing of the module itself, so modules keep updating through TizenBrew.
+
+## Status
+
+- Tested on a PC against TizenBrew's real service code (2.0.5) in a simulated TV.
+- Not yet tested on a TV.
+
+## How it works
+
+TizenBrew can open a module for another app, but its normal route can crash its service after a cold start, and
+sometimes loses the "open the module" event. The shortcut does not use that route. It asks TizenBrew's service to load
+a small helper script (`helpers/<name>/open.js`, from this repository's release) into TizenBrew's start page, in the
+same way as a module's own script. The helper opens the module that is installed in TizenBrew, whatever its version.
+
+## Known limits
+
+- Switching while another module is open depends on whether the TV restarts TizenBrew. If it does not, the open module
+  comes back. Leave it with Back, then use the shortcut.
+- If the helper reaches a page that has just been replaced, a TV with Node.js 15 or later would stop TizenBrew's
+  service. The shortcut then tries once more by itself. Which Node.js version Tizen 6.5 has is not known.
+- Do not combine with TizenBrew's own autostart of a module.
+
+## Build
+
+    npm run build      # helpers/, dist/<name>/, and dist/<name>.wgt when .signing/ holds the certificates
+    npm test           # packaging and signature
+    npm run e2e        # start-up scenarios in a simulated TV
+
+`.signing/` holds `author.key`, `author.pem`, `distributor.key` and `distributor.pem`, and is never committed.
+For `npm run e2e`, put TizenBrew's `service-nextgen/service` folder (with `npm install` run in it) in `.tizenbrew/service`,
+and `tizenbrew-ui/src/components/WebSocketClient.js` in `.tizenbrew/`. TizenBrew is GPL-3.0 and is not included here.
+
+To add a shortcut: add an entry to `shortcuts.json` with its own 10-character package id, and `icons/<name>.png` (512 x 423).

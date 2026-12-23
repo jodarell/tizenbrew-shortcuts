@@ -1,0 +1,8 @@
+{
+  "youtube": {
+    "name": "YouTube (TizenBrew)",
+    "package": "TbSc0YouTu",
+    "module": "npm/@foxreis/tizentube",
+    "version": "0.1.0"
+  }
+}

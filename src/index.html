@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<title>{{name}}</title>
+<style>
+html, body { margin: 0; height: 100%; background: #0f0f0f; color: #fff; font-family: Roboto, "Noto Sans", Arial, sans-serif; }
+body { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+h1 { font-size: 72px; font-weight: 500; margin: 0 0 32px; }
+p { font-size: 34px; line-height: 1.4; margin: 0; max-width: 1200px; color: #ccc; white-space: pre-line; }
+</style>
+<script src="$WEBAPIS/webapis/webapis.js"></script>
+</head>
+<body>
+<h1>{{name}}</h1>
+<p id="message">Startar …</p>
+<script>window.SHORTCUT = { name: '{{name}}', module: '{{module}}', helper: '{{helper}}' };</script>
+<script src="shortcut.js"></script>
+</body>
+</html>
