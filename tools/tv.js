@@ -7,10 +7,16 @@ const CDP = require(path.join(ROOT, '.tizenbrew/service/node_modules/chrome-remo
 const { files, helper } = require('./build.js');
 const CHROME = process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const YOUTUBE = 'npm/@foxreis/tizentube', TWITCH = 'gh/jodarell/twitch-tizen@1';
+// The modules on the simulated TV. Twitch is a whole app with a service of its own, served by TizenBrew's service.
+// The others are scripts for a website.
+const MODULES = {
+  youtube: { fullName: 'npm/@foxreis/tizentube' },
+  twitch: { fullName: 'gh/jodarell/twitch-tizen@1', app: true },
+  tv4play: { fullName: 'gh/jodarell/tv4play-tizen@v0.1.3' }
+};
 
 module.exports = async function tv(options) {
-  const o = { modules: [YOUTUBE, TWITCH], listDelay: 100, debugRestarts: true, suspend: false, developerMode: true, ...options };
+  const o = { modules: Object.values(MODULES).map(m => m.fullName), listDelay: 100, debugRestarts: true, suspend: false, developerMode: true, ...options };
   const base = 20000 + o.slot * 100;
   const port = base, servicePort = base + 1;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tbshortcut-'));
@@ -19,7 +25,7 @@ module.exports = async function tv(options) {
   const log = [], started = Date.now();
   const note = text => log.push(`${((Date.now() - started) / 1000).toFixed(1)} ${text}`);
   const apps = {};                     // running apps: shortcut, tizenbrew
-  let front = null, service = null, crashes = 0, nextPort = base + 10, lists = 0, target = YOUTUBE;
+  let front = null, service = null, crashes = 0, nextPort = base + 10, lists = 0, target = 'youtube';
 
   function startService() {
     if (service) return;
@@ -87,7 +93,12 @@ module.exports = async function tv(options) {
         tv('note?text=connecting');
         this.addEventListener('open', () => tv('note?text=connected'));
         const send = this.send.bind(this);
-        this.send = text => { if (JSON.parse(text).type === 3) tv('note?text=asks for the start'); send(text); };
+        this.send = text => {
+          const type = JSON.parse(text).type;
+          if (type === 3) tv('note?text=asks for the start');
+          if (type === 5 && window.__hidden) tv('note?text=asks for the helper after the start');
+          send(text);
+        };
         this.addEventListener('message', e => { const m = JSON.parse(e.data); if (m.type === 4) tv('note?text=module list ' + (m.payload ? 'received' : 'not ready')); });
       }
     };
@@ -107,7 +118,6 @@ module.exports = async function tv(options) {
         })
       }
     };</script>`;
-  const shortcutFiles = files('youtube');
   // TizenBrew's start page: startService() from app.jsx around the real connection code.
   const tizenbrewPage = data => `<body>TizenBrew${MOCK('tizenbrew')}<script>window.__data=${JSON.stringify(data)}</script><script>${
     fs.readFileSync(path.join(ROOT, '.tizenbrew/WebSocketClient.js'), 'utf8').replace(/^export .*$/gm, '')}
@@ -141,42 +151,51 @@ module.exports = async function tv(options) {
         lists++;
         await sleep(o.listDelay);
         if (offline) return res.destroy();
-        const name = url.pathname.includes('twitch') ? 'twitch' : 'youtube';
+        const name = Object.keys(MODULES).find(k => url.pathname.includes(MODULES[k].fullName));
+        if (MODULES[name].app) return send(JSON.stringify({ packageType: 'app', appName: name, version: '1', appPath: 'app/index.html', serviceFile: 'service.js', keys: ['ColorF0Red'] }), 'application/json');
         return send(JSON.stringify({ packageType: 'mods', appName: name, version: '1', websiteURL: `http://127.0.0.1:${port}/site-${name}?a=b`, main: 'main.js', keys: ['ColorF0Red'] }), 'application/json');
       }
-      if (url.pathname.includes('/helpers/')) return send(helper('youtube').toString().split(YOUTUBE).join(target), 'text/javascript');
+      const wanted = url.pathname.match(/\/helpers\/(\w+)\/open\.js$/);
+      if (wanted) return send(helper(wanted[1]).toString(), 'text/javascript');
+      if (url.pathname.endsWith('/service.js')) { note('module service loaded'); return send('', 'text/javascript'); }
+      if (url.pathname.endsWith('/app/index.html')) return send('<title>app</title>');
       return send('window.injected = true;', 'text/javascript');
     }
     if (url.pathname.startsWith('/site-')) return send('<title>site</title>');
     if (url.pathname === '/tizenbrew-ui') return send(tizenbrewPage(launchData));
-    const file = shortcutFiles.find(f => '/' + f.name === url.pathname);
+    const file = files(target).find(f => '/' + f.name === url.pathname);
     if (file) {
       note('page asks for ' + file.name);
       let body = file.data;
-      if (file.name === 'index.html') body = body.toString().replace(/<script src="\$WEBAPIS.*?<\/script>/, () => MOCK('shortcut')).replace(YOUTUBE, target).replace('helpers/youtube', 'helpers/' + (target === YOUTUBE ? 'youtube' : 'twitch'));
+      if (file.name === 'index.html') body = body.toString().replace(/<script src="\$WEBAPIS.*?<\/script>/, () => MOCK('shortcut'));
       return send(body, file.name.endsWith('.js') ? 'text/javascript' : 'text/html');
     }
     res.writeHead(404); res.end();
   });
+  server.keepAliveTimeout = 120000;   // otherwise Node closes a connection just as TizenBrew's service reuses it
   await new Promise(r => server.listen(port, '127.0.0.1', r));
 
   return {
-    log, sleep, startService, close, YOUTUBE, TWITCH,
+    log, sleep, startService, close,
     get crashes() { return crashes; },
     get running() { return Object.keys(apps); },
     get front() { return front; },
     debugs: () => log.filter(l => l.endsWith('sdb debug')).length,
     opened: () => log.filter(l => l.endsWith('tizenbrew opens')).length,
-    openShortcut(module = YOUTUBE) { target = module; note('user opens the shortcut: ' + module); return open('shortcut', 'index.html'); },
+    moduleServices: () => log.filter(l => l.endsWith('module service loaded')).length,
+    resent: () => log.filter(l => l.endsWith('asks for the helper after the start')).length,
+    openShortcut(key = 'youtube') { target = key; note('user opens the shortcut: ' + key); return open('shortcut', 'index.html'); },
     openTizenBrew(data = []) { note('TizenBrew is opened'); launchData = data; if (apps.tizenbrew) toFront('tizenbrew'); else open('tizenbrew', 'tizenbrew-ui'); },
+    async backToMenu() { note('viewer goes back to the menu'); const c = await apps.tizenbrew.client; await c.Runtime.evaluate({ expression: `location.href = 'http://127.0.0.1:${port}/tizenbrew-ui'` }); },
     home() { note('user presses Home'); toFront(null); },
     async page(name) {
       const app = apps[name];
       if (!app) return null;
       try {
         const c = await app.client;
-        const r = await c.Runtime.evaluate({ returnByValue: true, expression: '({ url: location.pathname, injected: !!window.injected, text: document.body && document.body.innerText })' });
-        return r.result.value;
+        // Chrome never answers if the page is replaced at the wrong moment.
+        const r = await Promise.race([sleep(2000), c.Runtime.evaluate({ returnByValue: true, expression: '({ url: location.pathname, port: location.port, injected: !!window.injected, text: document.body && document.body.innerText })' })]);
+        return r ? r.result.value : null;
       } catch { return null; }
     },
     async stop() {

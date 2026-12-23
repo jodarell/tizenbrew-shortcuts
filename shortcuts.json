@@ -3,6 +3,18 @@
     "name": "YouTube (TizenBrew)",
     "package": "TbSc0YouTu",
     "module": "npm/@foxreis/tizentube",
-    "version": "0.1.0"
+    "version": "0.2.0"
+  },
+  "twitch": {
+    "name": "Twitch (TizenBrew)",
+    "package": "TbSc0Twitc",
+    "module": "gh/jodarell/twitch-tizen",
+    "version": "0.2.0"
+  },
+  "tv4play": {
+    "name": "TV4 Play (TizenBrew)",
+    "package": "TbSc0Tv4Pl",
+    "module": "gh/jodarell/tv4play-tizen",
+    "version": "0.2.0"
   }
 }

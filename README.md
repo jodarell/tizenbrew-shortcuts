@@ -1,6 +1,8 @@
 # TizenBrew shortcuts
 
 Samsung TV home screen icons that open one [TizenBrew](https://github.com/reisxd/TizenBrew) module directly.
+There are shortcuts for [TizenTube](https://github.com/reisxd/TizenTube) (YouTube),
+[twitch-tizen](https://github.com/jodarell/twitch-tizen) and [tv4play-tizen](https://github.com/jodarell/tv4play-tizen).
 Each shortcut is a tiny app. It contains nothing of the module itself, so modules keep updating through TizenBrew.
 
 ## Status
@@ -15,6 +17,10 @@ TizenBrew can open a module for another app, but its normal route can crash its 
 sometimes loses the "open the module" event. The shortcut does not use that route. It asks TizenBrew's service to load
 a small helper script (`helpers/<name>/open.js`, from this repository's release) into TizenBrew's start page, in the
 same way as a module's own script. The helper opens the module that is installed in TizenBrew, whatever its version.
+
+Modules that are whole apps, such as Twitch, need care: when they are launched the usual way, TizenBrew marks debugging
+as off, and if its start page sees that too early, it restarts TizenBrew and the app is lost. The helper starts the app's
+service with a separate command instead.
 
 ## Known limits
 

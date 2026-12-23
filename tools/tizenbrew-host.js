@@ -12,6 +12,7 @@ Module._extensions['.js'] = function (module, file) {
   module._compile(fs.readFileSync(file, 'utf8')
     .replace(/listen\(8081/g, `listen(${servicePort}`)
     .replace(/http:\/\/127\.0\.0\.1:8001/g, TV)
+    .replace(/http:\/\/127\.0\.0\.1:8081/g, `http://127.0.0.1:${servicePort}`)
     .replace(/https:\/\/cdn\.jsdelivr\.net/g, TV + '/cdn')
     .replace(/client\.Runtime\.evaluate\(/g, 'globalThis.__evaluate(client, ')
     .replace(/require\('ws'\)/g, "require('ws-new')")

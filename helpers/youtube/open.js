@@ -5,7 +5,7 @@
   if (location.href.indexOf('tizenbrew-ui') === -1 || window.__shortcutOpening) return;
   window.__shortcutOpening = true;
 
-  var LAUNCH = 5, DEBUG_STATUS = 1, MODULES = 4;
+  var DEBUG_STATUS = 1, MODULES = 4, LAUNCH = 5, START_SERVICE = 6;
   var module = null;
   var socket = new WebSocket('ws://localhost:8081');
   function send(type, payload) { socket.send(JSON.stringify({ type: type, payload: payload })); }
@@ -18,7 +18,15 @@
         return m.fullName === 'npm/@foxreis/tizentube' || m.fullName.indexOf('npm/@foxreis/tizentube@') === 0;
       })[0];
       if (!module || !module.appPath) return;   // the menu stays open
-      send(LAUNCH, module);
+      if (module.packageType === 'app') {
+        // A whole app, such as Twitch. The usual launch also marks debugging as off. If TizenBrew's start page
+        // sees that before the app has opened, it restarts TizenBrew. So start the app's service by itself, and
+        // clear the current module, or this script would run again when the viewer comes back to the menu.
+        if (module.serviceFile) send(START_SERVICE, module);
+        send(LAUNCH, { fullName: '', name: '', appPath: '', moduleType: '', packageType: 'mods', mainFile: '' });
+      } else {
+        send(LAUNCH, module);
+      }
       send(DEBUG_STATUS);                       // its answer shows that the service has handled the launch
     } else if (data.type === DEBUG_STATUS && module) {
       module.keys.forEach(function (key) { tizen.tvinputdevice.registerKey(key); });
