@@ -6,6 +6,7 @@ Each shortcut is a tiny app. It contains nothing of the module itself, so module
 ## Status
 
 - Tested on a PC against TizenBrew's real service code (2.0.5) in a simulated TV.
+- The signatures are validated with Java's XML signature checker.
 - Not yet tested on a TV.
 
 ## How it works
@@ -29,7 +30,8 @@ same way as a module's own script. The helper opens the module that is installed
     npm test           # packaging and signature
     npm run e2e        # start-up scenarios in a simulated TV
 
-`.signing/` holds `author.key`, `author.pem`, `distributor.key` and `distributor.pem`, and is never committed.
+`tools/make-certificates.sh` creates `.signing/` from Tizen's public certificate package. The folder is never committed.
+Keep it: the TV only accepts an update of a shortcut that is signed with the same author key.
 For `npm run e2e`, put TizenBrew's `service-nextgen/service` folder (with `npm install` run in it) in `.tizenbrew/service`,
 and `tizenbrew-ui/src/components/WebSocketClient.js` in `.tizenbrew/`. TizenBrew is GPL-3.0 and is not included here.
 
