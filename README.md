@@ -7,13 +7,11 @@ TizenBrew does not have to be installed or running, and is not changed.
 
 ## Status
 
-- Shown on a Samsung QE65Q60B (Tizen 6.5) with 0.3.0: the TV accepts the apps, and the YouTube and TV4 Play icons open their apps
-  with the module's script added.
-- For the first minutes after the TV is switched on, its information page does not answer. 0.3.0 gave an error; 0.3.1 waits.
-  The waiting is shown in a simulated TV only.
-- On that TV, the home screen treated `TbSc0Twitc` (Twitch until 0.3.1) and `TbSc0Tv4Pl` (TV4 Play) as one app: the Twitch tile
-  opened TV4 Play, although Twitch opened correctly from Apps. 0.3.2 gives Twitch an unrelated package id. That this is enough has
-  not been shown yet. Delete the old Twitch app first: both use the same port.
+- Shown on a Samsung QE65Q60B (Tizen 6.5): all three icons open their apps, YouTube and TV4 Play with the module's script added.
+- For the first minutes after a full restart of the TV, a part of it that YouTube and TV4 Play need is not running. They wait and
+  say so, but on that TV the wait once ran out before the app could start. Try again a little later.
+- That TV's home screen treated `TbSc0Twitc` (Twitch until 0.3.1) and `TbSc0Tv4Pl` (TV4 Play) as one app, so the Twitch tile opened
+  TV4 Play. An unrelated package id for Twitch, in 0.3.2, solved it. Delete the old Twitch app first: both use the same port.
 
 Versions 0.1 and 0.2 opened the module inside TizenBrew. That cannot work on this TV: an app cannot connect to another app's
 service, so the icons only ever reached TizenBrew's menu.
