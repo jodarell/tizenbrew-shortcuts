@@ -10,10 +10,15 @@
   var socket = new WebSocket('ws://localhost:8081');
   function send(type, payload) { socket.send(JSON.stringify({ type: type, payload: payload })); }
 
-  socket.onopen = function () { send(MODULES); };
+  // Without debugging, this start page is about to close and start again: leave the module to the next one.
+  var ready = false;
+  socket.onopen = function () { send(DEBUG_STATUS); };
   socket.onmessage = function (event) {
     var data = JSON.parse(event.data);
-    if (data.type === MODULES && !module) {
+    if (data.type === DEBUG_STATUS && !ready) {
+      ready = data.payload.tizenDebug;
+      if (ready) send(MODULES); else socket.close();
+    } else if (data.type === MODULES && !module) {
       module = (data.payload || []).filter(function (m) {
         return m.fullName === '{{module}}' || m.fullName.indexOf('{{module}}@') === 0;
       })[0];

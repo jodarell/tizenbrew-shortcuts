@@ -14,6 +14,28 @@ const equal = (value, expected, what) => { if (value !== expected) throw new Err
 
 async function warm(sim) { sim.startService(); await sim.sleep(1200); }
 
+async function menu(sim, key) {
+  await warm(sim); sim.openTizenBrew();
+  await until(sim, 15, 'menu', sim.menuReady);
+  await sim.openFromMenu(key);
+  await until(sim, 20, key, showing(sim, key));
+  await sim.sleep(500);
+}
+async function fromMenu(sim, dead) {
+  await menu(sim, 'tv4play');
+  if (dead === true) sim.killService();
+  sim.home(); await sim.sleep(500); sim.openShortcut();
+  await until(sim, 30, 'YouTube', showing(sim, 'youtube'));
+  await sim.sleep(2500);
+  if (!await showing(sim, 'youtube')()) throw new Error('YouTube did not stay');
+}
+
+// TizenBrew sometimes loses its connection and starts once more by itself. The shortcut has to cope with that.
+function starts(sim, expected) {
+  const extra = sim.log.filter(l => l.includes('debugging disconnected')).length;
+  if (sim.debugs() < expected || sim.debugs() > expected + extra) throw new Error(`start requests: ${sim.debugs()}, expected ${expected}`);
+}
+
 const SCENARIOS = {
   'TizenBrew closed, its service running': { run: async sim => {
     await warm(sim); sim.openShortcut();
@@ -77,7 +99,7 @@ const SCENARIOS = {
     sim.openShortcut('twitch');
     await until(sim, 25, 'Twitch', showing(sim, 'twitch'));
     await until(sim, 22, 'closed shortcut', () => !sim.running.includes('shortcut'));
-    equal(sim.debugs(), 1, 'start requests');
+    starts(sim, 1);
   } },
   'TV4 Play': { run: async sim => {
     await warm(sim); sim.openShortcut('tv4play');
@@ -93,18 +115,55 @@ const SCENARIOS = {
       await until(sim, 5, 'closed shortcut', () => !sim.running.includes('shortcut'));
       sim.home(); await sim.sleep(500);
     }
-    equal(sim.debugs(), 5, 'start requests');
+    starts(sim, 5);
   } },
-  'known: from Twitch to YouTube, if the TV does not restart TizenBrew, Twitch comes back': { options: { debugRestarts: false }, run: async sim => {
+  'from Twitch to YouTube, if sdb does not restart an open TizenBrew': { options: { debugRestarts: false }, run: async sim => {
     await warm(sim); sim.openShortcut('twitch');
     await until(sim, 15, 'Twitch', showing(sim, 'twitch'));
     await until(sim, 5, 'closed shortcut', () => !sim.running.includes('shortcut'));
     sim.home(); await sim.sleep(500); sim.openShortcut();
-    await sim.sleep(5000);
-    if (!await showing(sim, 'twitch')()) throw new Error('Twitch is not shown');
-    // The viewer leaves Twitch and tries again.
-    await sim.close('tizenbrew'); await sim.sleep(500); sim.openShortcut();
-    await until(sim, 15, 'YouTube', showing(sim, 'youtube'));
+    await until(sim, 20, 'YouTube', showing(sim, 'youtube'));
+  } },
+  'TV4 Play from the menu, then the YouTube icon': { run: fromMenu },
+  'TV4 Play from the menu, the service has died, then the YouTube icon': { run: sim => fromMenu(sim, true) },
+  'the same, if the TV does not say whether TizenBrew is open': { options: { tellsRunning: false }, run: fromMenu },
+  'the same, if the TV does not reload TizenBrew': { options: { reloads: false }, run: fromMenu },
+  'the debugging connection is lost at first': { options: { dropAt: 1 }, run: async sim => {
+    await warm(sim); sim.openShortcut();
+    await until(sim, 25, 'YouTube', showing(sim, 'youtube'));
+    await sim.sleep(3500);
+    if (!await showing(sim, 'youtube')()) throw new Error('YouTube did not stay');
+  } },
+  'TizenBrew notices late that the old page closed: YouTube': { options: { lateAt: 2 }, run: async sim => {
+    await warm(sim); sim.openShortcut('twitch');
+    await until(sim, 15, 'twitch', showing(sim, 'twitch'));
+    await until(sim, 5, 'closed shortcut', () => !sim.running.includes('shortcut'));
+    sim.home(); await sim.sleep(500); sim.openShortcut('youtube');
+    await until(sim, 20, 'youtube', showing(sim, 'youtube'));
+    await until(sim, 12, 'closed shortcut', () => !sim.running.includes('shortcut'));
+    if (!await showing(sim, 'youtube')()) throw new Error('youtube did not stay');
+    equal(sim.registered(), '"@foxreis/tizentube"', 'registered module');
+  } },
+  'TizenBrew notices late that the old page closed: Twitch': { options: { lateAt: 2 }, run: async sim => {
+    await warm(sim); sim.openShortcut('youtube');
+    await until(sim, 15, 'youtube', showing(sim, 'youtube'));
+    await until(sim, 5, 'closed shortcut', () => !sim.running.includes('shortcut'));
+    sim.home(); await sim.sleep(500); sim.openShortcut('twitch');
+    await until(sim, 20, 'twitch', showing(sim, 'twitch'));
+    await until(sim, 12, 'closed shortcut', () => !sim.running.includes('shortcut'));
+    if (!await showing(sim, 'twitch')()) throw new Error('twitch did not stay');
+    equal(sim.registered(), '""', 'registered module');
+  } },
+  'known: if the TV neither reloads nor restarts TizenBrew, TV4 Play comes back': { options: { reloads: false, debugRestarts: false }, run: async sim => {
+    await menu(sim, 'tv4play'); sim.home(); await sim.sleep(500); sim.openShortcut();
+    await sim.sleep(13000);
+    await until(sim, 6, 'TV4 Play', showing(sim, 'tv4play'));
+  } },
+  'the helper is missing on the internet: TizenBrew stops at its menu': { options: { noHelper: true }, run: async sim => {
+    await warm(sim); sim.openShortcut();
+    await until(sim, 15, 'menu', sim.menuReady);
+    await sim.sleep(2000);
+    equal((await sim.page('tizenbrew')).url, '/tizenbrew-ui', 'page');
   } },
   'the service stops while it is opening the module': { options: { serviceDiesOnce: true }, run: async sim => {
     await warm(sim); sim.openShortcut();
@@ -122,7 +181,8 @@ const SCENARIOS = {
   'TizenBrew itself still opens its menu afterwards': { run: async sim => {
     await warm(sim); sim.openShortcut();
     await until(sim, 15, 'YouTube', showing(sim, 'youtube'));
-    await sim.sleep(1500); await sim.close('tizenbrew'); await sim.sleep(500); sim.openTizenBrew();
+    await until(sim, 8, 'closed shortcut', () => !sim.running.includes('shortcut'));   // until then it may still help TizenBrew start
+    await sim.close('tizenbrew'); await sim.sleep(500); sim.openTizenBrew();
     await until(sim, 10, 'second start', () => sim.opened() === 3);
     await sim.sleep(4000);
     const p = await sim.page('tizenbrew');
@@ -135,7 +195,8 @@ const SCENARIOS = {
 };
 
 (async () => {
-  const chosen = Object.entries(SCENARIOS).filter(([n]) => !process.argv[2] || n.includes(process.argv[2]));
+  const [part, parts] = (process.env.PART || '0/1').split('/').map(Number);   // PART=0/2 and PART=1/2 run half each
+  const chosen = Object.entries(SCENARIOS).filter(([n]) => !process.argv[2] || n.includes(process.argv[2])).filter((_, i) => i % parts === part);
   const queue = Array.from({ length: Number(process.argv[3] || 1) }, () => chosen).flat();   // e2e.js <name part> <times>
   let failed = 0, slot = Number(process.env.SLOT || 0);
   await Promise.all(Array.from({ length: Number(process.env.WORKERS || 4) }, async () => {

@@ -9,7 +9,8 @@ Each shortcut is a tiny app. It contains nothing of the module itself, so module
 
 - Tested on a PC against TizenBrew's real service code (2.0.5) in a simulated TV.
 - The signatures are validated with Java's XML signature checker.
-- Not yet tested on a TV.
+- On a Samsung QE65Q60B (Tizen 6.5), version 0.2.0 could be installed and started TizenBrew. That the shortcuts open the
+  right module has not been shown on a TV yet.
 
 ## How it works
 
@@ -22,12 +23,19 @@ Modules that are whole apps, such as Twitch, need care: when they are launched t
 as off, and if its start page sees that too early, it restarts TizenBrew and the app is lost. The helper starts the app's
 service with a separate command instead.
 
+If TizenBrew is already open, a plain launch only brings back the module that was open. TizenBrew's start page is also the
+only thing that can start its service, so if the service has died, nothing would answer. The shortcut therefore launches
+TizenBrew with an explicit operation. Tizen's [web runtime](https://github.com/crosswalk-project/crosswalk-tizen)
+(an older, public version) then reloads the start page. If that has no effect within 10 seconds, the shortcut asks the
+service to restart TizenBrew instead.
+
 ## Known limits
 
-- Switching while another module is open depends on whether the TV restarts TizenBrew. If it does not, the open module
-  comes back. Leave it with Back, then use the shortcut.
+- If the TV neither reloads nor restarts an open TizenBrew, the open module comes back. Leave it with Back, then use the
+  shortcut.
+- TizenBrew remembers a helper that could not be downloaded until the TV is restarted.
 - If the helper reaches a page that has just been replaced, a TV with Node.js 15 or later would stop TizenBrew's
-  service. The shortcut then tries once more by itself. Which Node.js version Tizen 6.5 has is not known.
+  service. The next shortcut starts it again. Which Node.js version Tizen 6.5 has is not known.
 - Do not combine with TizenBrew's own autostart of a module.
 
 ## Build

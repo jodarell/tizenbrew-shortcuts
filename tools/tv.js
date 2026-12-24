@@ -16,7 +16,7 @@ const MODULES = {
 };
 
 module.exports = async function tv(options) {
-  const o = { modules: Object.values(MODULES).map(m => m.fullName), listDelay: 100, debugRestarts: true, suspend: false, developerMode: true, ...options };
+  const o = { modules: Object.values(MODULES).map(m => m.fullName), listDelay: 100, debugRestarts: true, reloads: true, tellsRunning: true, noHelper: false, suspend: false, developerMode: true, ...options };
   const base = 20000 + o.slot * 100;
   const port = base, servicePort = base + 1;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tbshortcut-'));
@@ -30,7 +30,7 @@ module.exports = async function tv(options) {
   function startService() {
     if (service) return;
     note('service starts');
-    const child = service = spawn(process.execPath, [path.join(__dirname, 'tizenbrew-host.js'), servicePort, port, config], { stdio: ['ignore', 'ignore', 'pipe'] });
+    const child = service = spawn(process.execPath, [path.join(__dirname, 'tizenbrew-host.js'), servicePort, port, config], { stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, DROP_AT: o.dropAt || 0, LATE_AT: o.lateAt || 0 } });
     let error = '';
     child.stderr.on('data', d => { error += d; });
     child.on('exit', code => {
@@ -39,9 +39,13 @@ module.exports = async function tv(options) {
     });
   }
 
-  async function setHidden(app, hidden) {
+  // One at a time per app, or a pause could overtake the wake-up after it.
+  function setHidden(app, hidden) {
     if (!app || app.closed || app.hidden === hidden) return;
     app.hidden = hidden;
+    app.queue = (app.queue || Promise.resolve()).then(() => changeHidden(app, hidden));
+  }
+  async function changeHidden(app, hidden) {
     const client = await app.client.catch(() => null);
     if (!client) return;
     if (!hidden && o.suspend) await client.Page.setWebLifecycleState({ state: 'active' }).catch(() => {});
@@ -68,7 +72,8 @@ module.exports = async function tv(options) {
     const profile = path.join(dir, 'p' + debug);
     note(`${name} opens`);
     const app = apps[name] = { debug, launches: 1 };
-    app.process = spawn(CHROME, ['--headless=new', '--disable-gpu', '--no-first-run', '--mute-audio', `--remote-debugging-port=${debug}`,
+    app.process = spawn(CHROME, ['--headless=new', '--disable-gpu', '--no-first-run', '--mute-audio', '--disable-background-timer-throttling',
+      '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--disable-features=CalculateNativeWinOcclusion', `--remote-debugging-port=${debug}`,
       '--remote-allow-origins=*', `--user-data-dir=${profile}`, `http://127.0.0.1:${port}/${page}`], { stdio: 'ignore' });
     app.client = (async () => {
       for (let i = 0; i < 100 && !app.closed; i++) {
@@ -81,10 +86,14 @@ module.exports = async function tv(options) {
     return app;
   }
 
-  const MOCK = name => `<script>
+  // What the TV provides to a page. A real TV does so before any script runs, but here it is a script of its own.
+  const MOCK = name => `<script>${mock(name)}</script>`;
+  const mock = name => `(() => {
+    if (window.__tvReady) return;
+    window.__tvReady = true;
     window.__hidden = false;
     Object.defineProperty(document, 'hidden', { get: () => window.__hidden });
-    const tv = path => fetch('http://127.0.0.1:${port}/' + path);
+    const tv = path => fetch('http://127.0.0.1:${port}/' + path).then(r => r.text());   // read it all: Chrome keeps few connections
     const RealSocket = WebSocket;
     window.WebSocket = class extends RealSocket {
       constructor(u) {
@@ -99,25 +108,28 @@ module.exports = async function tv(options) {
           if (type === 5 && window.__hidden) tv('note?text=asks for the helper after the start');
           send(text);
         };
-        this.addEventListener('message', e => { const m = JSON.parse(e.data); if (m.type === 4) tv('note?text=module list ' + (m.payload ? 'received' : 'not ready')); });
+        this.addEventListener('close', () => tv('note?text=connection closed'));
+        this.addEventListener('message', e => { const m = JSON.parse(e.data); window.__answers = (window.__answers || 0) + 1; if (m.type === 4) tv('note?text=module list ' + (m.payload ? 'received' : 'not ready')); });
       }
     };
     const realFetch = fetch;
     window.fetch = (u, x) => realFetch(String(u).replace('127.0.0.1:8001', '127.0.0.1:${port}'), x);
     window.webapis = { network: { getIp: () => '127.0.0.1' } };
     window.tizen = {
-      ApplicationControl: function () {},
+      ApplicationControl: function (operation) { this.operation = operation; },
       tvinputdevice: { registerKey() {} },
       application: {
         launch: (id, ok, bad) => tv('launch?id=' + id).then(() => ok && ok(), () => bad && bad({ name: 'UnknownError' })),
-        launchAppControl: (c, id, ok) => tv('start-service').then(() => setTimeout(ok, 700)),
+        launchAppControl: (c, id, ok) => c && !c.operation.endsWith('/service') ? tv('reload').then(() => ok && ok()) :
+          tv('start-service').then(() => setTimeout(ok, 700)),
         getCurrentApplication: () => ({
           appInfo: { packageId: 'xvvl3S1bvH' },
           exit: () => tv('exit?app=${name}'),
           getRequestedAppControl: () => ({ appControl: { data: window.__data || [] } })
         })
       }
-    };</script>`;
+    };
+  })();`;
   // TizenBrew's start page: startService() from app.jsx around the real connection code.
   const tizenbrewPage = data => `<body>TizenBrew${MOCK('tizenbrew')}<script>window.__data=${JSON.stringify(data)}</script><script>${
     fs.readFileSync(path.join(ROOT, '.tizenbrew/WebSocketClient.js'), 'utf8').replace(/^export .*$/gm, '')}
@@ -133,7 +145,21 @@ module.exports = async function tv(options) {
     const send = (body, type = 'text/html') => { res.writeHead(200, { 'content-type': type + '; charset=utf-8', 'access-control-allow-origin': '*' }); res.end(body); };
     if (url.pathname === '/api/v2/') return send(JSON.stringify({ device: { ip: '127.0.0.1', developerIP: o.developerMode ? '127.0.0.1' : '10.0.0.2', developerMode: '1' } }), 'application/json');
     if (url.pathname === '/note') { note('shortcut: ' + url.searchParams.get('text')); return send(''); }
+    if (url.pathname === '/tizenbrew-functions') return send(mock('tizenbrew'), 'text/javascript');
+    if (url.pathname === '/service') { note('service: ' + url.searchParams.get('text')); return send(''); }
+    if (url.pathname === '/early') { note('helper ran before the page had the TV\'s functions'); return send(''); }
     if (url.pathname === '/launch') { note('launch request'); if (apps.tizenbrew) toFront('tizenbrew'); else open('tizenbrew', 'tizenbrew-ui'); return send(''); }
+    if (url.pathname === '/reload') {
+      note('reload request');
+      const open_ = apps.tizenbrew;
+      if (!open_) open('tizenbrew', 'tizenbrew-ui');
+      else {
+        toFront('tizenbrew');
+        if (o.reloads) { const c = await open_.client; launchData = []; await c.Page.navigate({ url: `http://127.0.0.1:${port}/tizenbrew-ui` }).catch(() => {}); }
+      }
+      return send('');
+    }
+    if (url.pathname.startsWith('/api/v2/applications/')) return o.tellsRunning ? send(JSON.stringify({ running: Boolean(apps.tizenbrew) }), 'application/json') : undefined;
     if (url.pathname === '/late') { note(`late script (${url.searchParams.get('script')}): page already gone`); return send(''); }
     if (url.pathname === '/start-service') { startService(); return send(''); }
     if (url.pathname === '/exit') { send(''); return close(url.searchParams.get('app')); }
@@ -156,6 +182,7 @@ module.exports = async function tv(options) {
         return send(JSON.stringify({ packageType: 'mods', appName: name, version: '1', websiteURL: `http://127.0.0.1:${port}/site-${name}?a=b`, main: 'main.js', keys: ['ColorF0Red'] }), 'application/json');
       }
       const wanted = url.pathname.match(/\/helpers\/(\w+)\/open\.js$/);
+      if (wanted && o.noHelper) { res.writeHead(404); return res.end('Couldn\'t find the requested file.'); }
       if (wanted) return send(helper(wanted[1]).toString(), 'text/javascript');
       if (url.pathname.endsWith('/service.js')) { note('module service loaded'); return send('', 'text/javascript'); }
       if (url.pathname.endsWith('/app/index.html')) return send('<title>app</title>');
@@ -183,9 +210,18 @@ module.exports = async function tv(options) {
     debugs: () => log.filter(l => l.endsWith('sdb debug')).length,
     opened: () => log.filter(l => l.endsWith('tizenbrew opens')).length,
     moduleServices: () => log.filter(l => l.endsWith('module service loaded')).length,
+    registered: () => (log.filter(l => l.includes('service: launch ')).pop() || '').replace(/.*launch /, ''),
     resent: () => log.filter(l => l.endsWith('asks for the helper after the start')).length,
     openShortcut(key = 'youtube') { target = key; note('user opens the shortcut: ' + key); return open('shortcut', 'index.html'); },
     openTizenBrew(data = []) { note('TizenBrew is opened'); launchData = data; if (apps.tizenbrew) toFront('tizenbrew'); else open('tizenbrew', 'tizenbrew-ui'); },
+    killService() { note('service is killed'); service.kill(); service = null; },
+    async openFromMenu(key) {
+      note('viewer chooses in the menu: ' + key);
+      const c = await apps.tizenbrew.client;
+      await c.Runtime.evaluate({ expression: `(() => { const m = client.modules.find(m => m.fullName === '${MODULES[key].fullName}'); client.send({ type: 5, payload: m }); location.href = m.appPath; })()` });
+    },
+    async menuReady() { const c = apps.tizenbrew && await apps.tizenbrew.client.catch(() => null); if (!c) return false;
+      const r = await Promise.race([sleep(2000), c.Runtime.evaluate({ returnByValue: true, expression: '!!(window.client && client.modulesLoaded)' })]).catch(() => null); return Boolean(r && r.result.value); },
     async backToMenu() { note('viewer goes back to the menu'); const c = await apps.tizenbrew.client; await c.Runtime.evaluate({ expression: `location.href = 'http://127.0.0.1:${port}/tizenbrew-ui'` }); },
     home() { note('user presses Home'); toFront(null); },
     async page(name) {
@@ -194,7 +230,7 @@ module.exports = async function tv(options) {
       try {
         const c = await app.client;
         // Chrome never answers if the page is replaced at the wrong moment.
-        const r = await Promise.race([sleep(2000), c.Runtime.evaluate({ returnByValue: true, expression: '({ url: location.pathname, port: location.port, injected: !!window.injected, text: document.body && document.body.innerText })' })]);
+        const r = await Promise.race([sleep(2000), c.Runtime.evaluate({ returnByValue: true, expression: '({ url: location.pathname, port: location.port, injected: !!window.injected, text: document.body && document.body.innerText, state: window.__shortcut && __shortcut.state(), hidden: document.hidden, answers: window.__answers })' })]);
         return r ? r.result.value : null;
       } catch { return null; }
     },
