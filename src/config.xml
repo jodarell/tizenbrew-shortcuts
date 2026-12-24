@@ -1,10 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <widget xmlns="http://www.w3.org/ns/widgets" xmlns:tizen="http://tizen.org/ns/widgets" id="http://tizenbrew-shortcuts.invalid/{{key}}" version="{{version}}" viewmodes="maximized">
     <access origin="*" subdomains="true"></access>
-    <tizen:app-control>
-        <tizen:src name="index.html" reload="disable"/>
-        <tizen:operation name="http://samsung.com/appcontrol/operation/eden_resume"/>
-    </tizen:app-control>
     <tizen:application id="{{package}}.Shortcut" package="{{package}}" required_version="6.0"/>
     <content src="index.html"/>
     <feature name="http://tizen.org/feature/screen.size.all"/>

@@ -5,12 +5,13 @@ Samsung TV home screen icons for YouTube, Twitch and TV4 Play without ads. Each 
 [twitch-tizen](https://github.com/jodarell/twitch-tizen) or [tv4play-tizen](https://github.com/jodarell/tv4play-tizen).
 TizenBrew does not have to be installed or running, and is not changed.
 
-## Status (0.3.0)
+## Status
 
-- Shown on a Samsung QE65Q60B (Tizen 6.5), with the service running on a PC and connected to TizenBrew's page: the service
-  adds TizenTube to YouTube and tv4play-tizen to TV4 Play, and both open.
-- Shown on a PC only: everything else, in a simulated TV that blocks connections between apps like the real one.
-- Not shown yet: that the TV accepts the apps with a service of their own, and starts them with debugging.
+- Shown on a Samsung QE65Q60B (Tizen 6.5) with 0.3.0: the TV accepts the apps, and the YouTube and TV4 Play icons open their apps
+  with the module's script added.
+- For the first minutes after the TV is switched on, its information page does not answer. 0.3.0 gave an error; 0.3.1 waits.
+  The waiting is shown in a simulated TV only.
+- Open fault: on that TV, the Twitch icon opened TV4 Play. Started by its id, the Twitch app does start. The cause is not known.
 
 Versions 0.1 and 0.2 opened the module inside TizenBrew. That cannot work on this TV: an app cannot connect to another app's
 service, so the icons only ever reached TizenBrew's menu.

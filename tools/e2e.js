@@ -41,6 +41,15 @@ const SCENARIOS = {
     await opens(sim, 'tv4play'); await sim.run('tv4play', 'window.old = 1; location.reload()');
     await until(sim, 5, 'reloaded page', async () => (await sim.run('tv4play', 'window.old')) === undefined && await shown(sim, 'tv4play')());
   } },
+  'just after the TV was switched on: it waits, says so and opens': { options: { startsIn: 12000 }, run: async sim => {
+    sim.press('tv4play'); await until(sim, 8, 'message', message(sim, 'tv4play', 'håller på att starta'));
+    await until(sim, 20, 'TV4 Play', shown(sim, 'tv4play')); equal(sim.debugs(), 1, 'starts with debugging');
+  } },
+  'the icon is pressed again on an old message': { options: { developerIP: '192.0.2.1' }, run: async sim => {
+    sim.press('tv4play'); await until(sim, 12, 'message', message(sim, 'tv4play', 'Host PC IP 127.0.0.1'));
+    sim.options.developerIP = '127.0.0.1'; await sim.run('tv4play', "document.dispatchEvent(new Event('visibilitychange'))");
+    await until(sim, 15, 'TV4 Play', shown(sim, 'tv4play'));
+  } },
   'slow internet': { options: { delay: 2000 }, run: sim => opens(sim, 'tv4play', 25) },
   'no internet, then OK when it is back': { options: { internet: false }, run: async sim => {
     sim.press('youtube'); await until(sim, 15, 'message', message(sim, 'youtube', 'internetanslutningen'));

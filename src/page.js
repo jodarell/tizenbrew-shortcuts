@@ -36,6 +36,7 @@
         message.textContent = state.error + '\n\nOK: försök igen    Bakåt: stäng';
         return;
       }
+      message.textContent = state && state.tvStarting ? 'TV:n håller på att starta. Appen öppnas av sig själv när den är klar.' : 'Startar …';
       if (state && state.ready && (!state.needsDebugging || window.__attached)) return open(state);
       // The service can still believe in its connection to an earlier page for a moment.
       if (!state || state.phase !== 'attached') waitingSince = 0;
@@ -51,12 +52,14 @@
     });
   }
 
-  window.addEventListener('keydown', function (event) {
-    if (event.keyCode === 13 && failed) {
-      failed = false;
-      message.textContent = 'Startar …';
-      ask('/retry', poll);
-    }
-  });
+  function retry() {
+    if (!failed) return;
+    failed = false;
+    message.textContent = 'Startar …';
+    ask('/retry', poll);
+  }
+  window.addEventListener('keydown', function (event) { if (event.keyCode === 13) retry(); });
+  // The icon was pressed again: the TV then only shows this page, with its old message.
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) retry(); });
   poll();
 })();

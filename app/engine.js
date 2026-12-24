@@ -1,6 +1,6 @@
 // tizenbrew-shortcuts engine
 // Built from src/engine.js and src/page.js by tools/build.js.
-var PAGE = "// Runs in the app's start page. Served by the app's own service (src/engine.js).\n(function () {\n  'use strict';\n  var message = document.getElementById('message');\n  var leaving = false, failed = false, waitingSince = 0;\n\n  function exit() { leaving = true; tizen.application.getCurrentApplication().exit(); }\n\n  // The viewer came back here from the opened app: close, instead of opening it again.\n  function cameBack() { try { return sessionStorage.getItem('opened') === '1'; } catch (e) { return false; } }\n  if (cameBack()) return exit();\n  window.addEventListener('pageshow', function (event) { if (event.persisted) exit(); });\n\n  function ask(path, done) {\n    var request = new XMLHttpRequest();\n    request.open('GET', ICON.base + path);\n    request.timeout = 8000;\n    request.onload = function () { var data = null; try { data = JSON.parse(request.responseText); } catch (e) { /* not ready */ } done(data); };\n    request.onerror = request.ontimeout = function () { done(null); };\n    request.send();\n  }\n\n  function open(state) {\n    leaving = true;\n    state.keys.forEach(function (key) { try { tizen.tvinputdevice.registerKey(key); } catch (e) { /* not on this TV */ } });\n    try { sessionStorage.setItem('opened', '1'); } catch (e) { /* the viewer then has to press Back once more */ }\n    location.href = state.url;\n  }\n\n  function poll() {\n    if (leaving || failed) return;\n    ask('/state', function (state) {\n      if (leaving) return;\n      if (state && state.error) {\n        failed = true;\n        message.textContent = state.error + '\\n\\nOK: försök igen    Bakåt: stäng';\n        return;\n      }\n      if (state && state.ready && (!state.needsDebugging || window.__attached)) return open(state);\n      // The service can still believe in its connection to an earlier page for a moment.\n      if (!state || state.phase !== 'attached') waitingSince = 0;\n      else if (!waitingSince) waitingSince = Date.now();\n      var stale = waitingSince && Date.now() - waitingSince > 3000;\n      if (state && state.ready && (state.phase === 'idle' || stale)) {\n        // The service can only add the module's script if the TV starts this app with debugging. It does that\n        // as soon as this page is gone.\n        waitingSince = 0;\n        return ask(stale ? '/restart?stale' : '/restart', function (answer) { if (answer && answer.restarting) exit(); else setTimeout(poll, 150); });\n      }\n      setTimeout(poll, 150);\n    });\n  }\n\n  window.addEventListener('keydown', function (event) {\n    if (event.keyCode === 13 && failed) {\n      failed = false;\n      message.textContent = 'Startar …';\n      ask('/retry', poll);\n    }\n  });\n  poll();\n})();\n";
+var PAGE = "// Runs in the app's start page. Served by the app's own service (src/engine.js).\n(function () {\n  'use strict';\n  var message = document.getElementById('message');\n  var leaving = false, failed = false, waitingSince = 0;\n\n  function exit() { leaving = true; tizen.application.getCurrentApplication().exit(); }\n\n  // The viewer came back here from the opened app: close, instead of opening it again.\n  function cameBack() { try { return sessionStorage.getItem('opened') === '1'; } catch (e) { return false; } }\n  if (cameBack()) return exit();\n  window.addEventListener('pageshow', function (event) { if (event.persisted) exit(); });\n\n  function ask(path, done) {\n    var request = new XMLHttpRequest();\n    request.open('GET', ICON.base + path);\n    request.timeout = 8000;\n    request.onload = function () { var data = null; try { data = JSON.parse(request.responseText); } catch (e) { /* not ready */ } done(data); };\n    request.onerror = request.ontimeout = function () { done(null); };\n    request.send();\n  }\n\n  function open(state) {\n    leaving = true;\n    state.keys.forEach(function (key) { try { tizen.tvinputdevice.registerKey(key); } catch (e) { /* not on this TV */ } });\n    try { sessionStorage.setItem('opened', '1'); } catch (e) { /* the viewer then has to press Back once more */ }\n    location.href = state.url;\n  }\n\n  function poll() {\n    if (leaving || failed) return;\n    ask('/state', function (state) {\n      if (leaving) return;\n      if (state && state.error) {\n        failed = true;\n        message.textContent = state.error + '\\n\\nOK: försök igen    Bakåt: stäng';\n        return;\n      }\n      message.textContent = state && state.tvStarting ? 'TV:n håller på att starta. Appen öppnas av sig själv när den är klar.' : 'Startar …';\n      if (state && state.ready && (!state.needsDebugging || window.__attached)) return open(state);\n      // The service can still believe in its connection to an earlier page for a moment.\n      if (!state || state.phase !== 'attached') waitingSince = 0;\n      else if (!waitingSince) waitingSince = Date.now();\n      var stale = waitingSince && Date.now() - waitingSince > 3000;\n      if (state && state.ready && (state.phase === 'idle' || stale)) {\n        // The service can only add the module's script if the TV starts this app with debugging. It does that\n        // as soon as this page is gone.\n        waitingSince = 0;\n        return ask(stale ? '/restart?stale' : '/restart', function (answer) { if (answer && answer.restarting) exit(); else setTimeout(poll, 150); });\n      }\n      setTimeout(poll, 150);\n    });\n  }\n\n  function retry() {\n    if (!failed) return;\n    failed = false;\n    message.textContent = 'Startar …';\n    ask('/retry', poll);\n  }\n  window.addEventListener('keydown', function (event) { if (event.keyCode === 13) retry(); });\n  // The icon was pressed again: the TV then only shows this page, with its old message.\n  document.addEventListener('visibilitychange', function () { if (!document.hidden) retry(); });\n  poll();\n})();\n";
 // The app's service: gets the module from jsDelivr, starts this app with debugging, and adds the module's script to
 // every page, the same way as TizenBrew does. ES5 without libraries, because the TV's Node.js may be old.
 // Loaded by src/service.js. APP is this app's entry in shortcuts.json. The build adds PAGE, the text of src/page.js.
@@ -11,6 +11,7 @@ module.exports = function (APP) {
   var APP_ID = APP.package + '.Shortcut';
   var SDB_PORT = 26101;            // the TV's own debugging service, open to the TV itself when Host PC IP is 127.0.0.1
   var ATTACH_MS = 20000;
+  var TV_START_MS = 240000;        // a newly started TV needs minutes before its information page answers
 
   var phase = 'idle';              // idle, starting (the TV is starting the app with debugging), attached
   var error = null;
@@ -19,6 +20,7 @@ module.exports = function (APP) {
   var script = null;               // the module's script, for modules that change a website
   var session = 0;                 // a new start makes the callbacks of the old one do nothing
   var servicing = false;
+  var tvStarting = 0;              // since when the TV has not answered
   var lines = [], began = Date.now();
 
   function log(text) {
@@ -101,7 +103,15 @@ module.exports = function (APP) {
     get('http://127.0.0.1:8001/api/v2/', function (e, body) {
       var device = null;
       try { device = JSON.parse(body.toString()).device; } catch (x) { /* handled below */ }
-      if (!device) { error = 'TV:n svarade inte. Försök igen.'; log('TV information: ' + (e ? e.message : 'unreadable')); return answer(false); }
+      if (!device) {
+        if (!tvStarting) { tvStarting = Date.now(); log('TV information: ' + (e ? e.message : 'unreadable')); }
+        if (Date.now() - tvStarting < TV_START_MS) return setTimeout(function () { answer(false); }, 1000);   // the page then asks again
+        tvStarting = 0;
+        error = 'TV:n svarade inte. Försök igen.';
+        return answer(false);
+      }
+      if (tvStarting) log('the TV answers after ' + Math.round((Date.now() - tvStarting) / 1000) + ' s');
+      tvStarting = 0;
       if (device.developerMode !== '1' || (device.developerIP !== '127.0.0.1' && device.developerIP !== '1.0.0.127')) {
         error = 'Utvecklarläget måste vara på, med Host PC IP 127.0.0.1.\nStarta sedan om TV:n.';
         return answer(false);
@@ -312,7 +322,7 @@ module.exports = function (APP) {
 
   function state() {
     return {
-      phase: phase, error: error, ready: ready(), needsDebugging: Boolean(info && info.packageType !== 'app'),
+      phase: phase, error: error, tvStarting: Boolean(tvStarting), ready: ready(), needsDebugging: Boolean(info && info.packageType !== 'app'),
       keys: info && info.keys || [],
       url: !info ? '' : info.packageType === 'app' ? 'http://127.0.0.1:' + APP.port + '/module/' + info.appPath : APP.website || info.websiteURL
     };
@@ -330,6 +340,7 @@ module.exports = function (APP) {
     if (path === '/retry') { error = null; loadModule(); return json({}); }
     if (path === '/page.js') {
       if (!unseen) error = null;
+      tvStarting = 0;
       unseen = false;
       if (phase === 'idle') loadModule();    // a newer version of the module, if there is one
       response.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-store' });

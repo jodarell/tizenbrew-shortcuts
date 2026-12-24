@@ -8,6 +8,7 @@ module.exports = function (APP) {
   var APP_ID = APP.package + '.Shortcut';
   var SDB_PORT = 26101;            // the TV's own debugging service, open to the TV itself when Host PC IP is 127.0.0.1
   var ATTACH_MS = 20000;
+  var TV_START_MS = 240000;        // a newly started TV needs minutes before its information page answers
 
   var phase = 'idle';              // idle, starting (the TV is starting the app with debugging), attached
   var error = null;
@@ -16,6 +17,7 @@ module.exports = function (APP) {
   var script = null;               // the module's script, for modules that change a website
   var session = 0;                 // a new start makes the callbacks of the old one do nothing
   var servicing = false;
+  var tvStarting = 0;              // since when the TV has not answered
   var lines = [], began = Date.now();
 
   function log(text) {
@@ -98,7 +100,15 @@ module.exports = function (APP) {
     get('http://127.0.0.1:8001/api/v2/', function (e, body) {
       var device = null;
       try { device = JSON.parse(body.toString()).device; } catch (x) { /* handled below */ }
-      if (!device) { error = 'TV:n svarade inte. Försök igen.'; log('TV information: ' + (e ? e.message : 'unreadable')); return answer(false); }
+      if (!device) {
+        if (!tvStarting) { tvStarting = Date.now(); log('TV information: ' + (e ? e.message : 'unreadable')); }
+        if (Date.now() - tvStarting < TV_START_MS) return setTimeout(function () { answer(false); }, 1000);   // the page then asks again
+        tvStarting = 0;
+        error = 'TV:n svarade inte. Försök igen.';
+        return answer(false);
+      }
+      if (tvStarting) log('the TV answers after ' + Math.round((Date.now() - tvStarting) / 1000) + ' s');
+      tvStarting = 0;
       if (device.developerMode !== '1' || (device.developerIP !== '127.0.0.1' && device.developerIP !== '1.0.0.127')) {
         error = 'Utvecklarläget måste vara på, med Host PC IP 127.0.0.1.\nStarta sedan om TV:n.';
         return answer(false);
@@ -309,7 +319,7 @@ module.exports = function (APP) {
 
   function state() {
     return {
-      phase: phase, error: error, ready: ready(), needsDebugging: Boolean(info && info.packageType !== 'app'),
+      phase: phase, error: error, tvStarting: Boolean(tvStarting), ready: ready(), needsDebugging: Boolean(info && info.packageType !== 'app'),
       keys: info && info.keys || [],
       url: !info ? '' : info.packageType === 'app' ? 'http://127.0.0.1:' + APP.port + '/module/' + info.appPath : APP.website || info.websiteURL
     };
@@ -327,6 +337,7 @@ module.exports = function (APP) {
     if (path === '/retry') { error = null; loadModule(); return json({}); }
     if (path === '/page.js') {
       if (!unseen) error = null;
+      tvStarting = 0;
       unseen = false;
       if (phase === 'idle') loadModule();    // a newer version of the module, if there is one
       response.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-store' });

@@ -33,4 +33,5 @@ module.exports.onStart = function () {
     }).on('error', function () { start(); });
   } catch (e) { start(); }
 };
+module.exports.onRequest = function () {};    // the TV calls it every time the app starts its service
 module.exports.onStop = function () {};

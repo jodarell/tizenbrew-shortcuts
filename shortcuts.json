@@ -2,7 +2,7 @@
   "youtube": {
     "name": "YouTube (TizenBrew)",
     "package": "TbSc0YouTu",
-    "version": "0.3.0",
+    "version": "0.3.1",
     "port": 8741,
     "module": "npm/@foxreis/tizentube",
     "website": "https://www.youtube.com/tv",
@@ -11,7 +11,7 @@
   "twitch": {
     "name": "Twitch (TizenBrew)",
     "package": "TbSc0Twitc",
-    "version": "0.3.0",
+    "version": "0.3.1",
     "port": 8742,
     "module": "gh/jodarell/twitch-tizen@1",
     "modulePort": { "from": 8732, "to": 8752 }
@@ -19,7 +19,7 @@
   "tv4play": {
     "name": "TV4 Play (TizenBrew)",
     "package": "TbSc0Tv4Pl",
-    "version": "0.3.0",
+    "version": "0.3.1",
     "port": 8743,
     "module": "gh/jodarell/tv4play-tizen@0.1"
   }

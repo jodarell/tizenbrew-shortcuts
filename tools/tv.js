@@ -10,7 +10,7 @@ const CHROME = process.env.CHROME || 'C:/Program Files/Google/Chrome/Application
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 module.exports = async function tv(options) {
-  const o = { slot: 0, developerIP: '127.0.0.1', internet: true, delay: 50, engine: 'missing', sdb: 'works', linger: 0, muteFirst: false, ...options };
+  const o = { slot: 0, developerIP: '127.0.0.1', internet: true, delay: 50, engine: 'missing', sdb: 'works', linger: 0, muteFirst: false, startsIn: 0, ...options };
   // Per simulated TV: +0 web, +1 debugging service, +10.. the apps' services, +50.. Chrome's debugging ports.
   const base = 20000 + o.slot * 100, dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tbshortcut-'));
   const log = [], began = Date.now(), apps = {}, services = {};
@@ -45,7 +45,7 @@ module.exports = async function tv(options) {
     const child = services[key] = spawn(process.execPath, [path.join(__dirname, 'service-host.js'), path.join(installed[key].home, 'service.js'), base, base + 1, installed[key].port], { stdio: ['ignore', 'ignore', 'pipe'] });
     let error = '';
     child.stderr.on('data', d => { error += d; });
-    child.on('exit', code => { if (services[key] === child) delete services[key]; if (code) note(`${key}: SERVICE CRASHED ${error.slice(0, 600)}`); });
+    child.on('exit', (code, signal) => { if (services[key] === child) delete services[key]; if (code) note(`${key}: SERVICE CRASHED (code ${code} ${signal || ''}) ${error.slice(0, 600)}`); });
   }
   function launch(key, why) {
     if (apps[key]) { note(`${key}: comes to the front (${why})`); return apps[key]; }
@@ -71,6 +71,7 @@ module.exports = async function tv(options) {
     const url = new URL(request.url, 'http://tv');
     const send = (body, type = 'text/plain', code = 200) => { response.writeHead(code, { 'content-type': type + '; charset=utf-8', 'access-control-allow-origin': '*' }); response.end(body); };
     if (url.pathname === '/note') { note(url.searchParams.get('text')); return send(''); }
+    if (url.pathname === '/api/v2/' && Date.now() - began < o.startsIn) return response.destroy();
     if (url.pathname === '/api/v2/') return send(JSON.stringify({ device: { ip: '127.0.0.1', developerIP: o.developerIP, developerMode: '1' } }));
     if (url.pathname === '/apps') return send(JSON.stringify(Object.keys(apps).map(k => installed[k].id)));
     if (url.pathname === '/service') { startService(keyOf(url.searchParams.get('id'))); await sleep(200); return send('ok'); }
