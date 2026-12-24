@@ -10,8 +10,8 @@
   },
   "twitch": {
     "name": "Twitch (TizenBrew)",
-    "package": "TbSc0Twitc",
-    "version": "0.3.1",
+    "package": "kQ7mTwVz3R",
+    "version": "0.3.2",
     "port": 8742,
     "module": "gh/jodarell/twitch-tizen@1",
     "modulePort": { "from": 8732, "to": 8752 }

@@ -11,7 +11,9 @@ TizenBrew does not have to be installed or running, and is not changed.
   with the module's script added.
 - For the first minutes after the TV is switched on, its information page does not answer. 0.3.0 gave an error; 0.3.1 waits.
   The waiting is shown in a simulated TV only.
-- Open fault: on that TV, the Twitch icon opened TV4 Play. Started by its id, the Twitch app does start. The cause is not known.
+- On that TV, the home screen treated `TbSc0Twitc` (Twitch until 0.3.1) and `TbSc0Tv4Pl` (TV4 Play) as one app: the Twitch tile
+  opened TV4 Play, although Twitch opened correctly from Apps. 0.3.2 gives Twitch an unrelated package id. That this is enough has
+  not been shown yet. Delete the old Twitch app first: both use the same port.
 
 Versions 0.1 and 0.2 opened the module inside TizenBrew. That cannot work on this TV: an app cannot connect to another app's
 service, so the icons only ever reached TizenBrew's menu.
@@ -42,4 +44,4 @@ loads from this repository's newest 0.3.x tag. If that is missing or cannot be r
 `tools/make-certificates.sh` creates `.signing/` from Tizen's public certificate package. The folder is never committed.
 Keep it: the TV only accepts an update of an app that is signed with the same author key.
 
-To add an icon: add an entry to `shortcuts.json` with its own 10-character package id and port, and `icons/<name>.png` (512 x 423).
+To add an icon: add an entry to `shortcuts.json` with its own 10-character package id, unlike the others from the first character, and its own port, and `icons/<name>.png` (512 x 423).

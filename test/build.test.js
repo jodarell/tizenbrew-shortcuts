@@ -9,6 +9,8 @@ test('every shortcut has a valid, unique package id and complete files', () => {
   const ids = Object.values(shortcuts).map(s => s.package);
   assert.strictEqual(new Set(ids).size, ids.length);
   for (const id of ids) assert.match(id, /^[0-9A-Za-z]{10}$/);
+  // On a real TV, the home screen mixed up TbSc0Twitc and TbSc0Tv4Pl. The reason is not known, so keep ids clearly different.
+  assert.strictEqual(new Set(ids.map(id => id.slice(0, 6))).size, ids.length);
   for (const key of Object.keys(shortcuts)) {
     const list = files(key);
     for (const f of list.filter(f => f.name !== 'icon.png')) assert.doesNotMatch(f.data.toString(), /{{/);
