@@ -2,19 +2,25 @@
   "youtube": {
     "name": "YouTube (TizenBrew)",
     "package": "TbSc0YouTu",
+    "version": "0.3.0",
+    "port": 8741,
     "module": "npm/@foxreis/tizentube",
-    "version": "0.2.1"
+    "website": "https://www.youtube.com/tv",
+    "microphone": true
   },
   "twitch": {
     "name": "Twitch (TizenBrew)",
     "package": "TbSc0Twitc",
-    "module": "gh/jodarell/twitch-tizen",
-    "version": "0.2.1"
+    "version": "0.3.0",
+    "port": 8742,
+    "module": "gh/jodarell/twitch-tizen@1",
+    "modulePort": { "from": 8732, "to": 8752 }
   },
   "tv4play": {
     "name": "TV4 Play (TizenBrew)",
     "package": "TbSc0Tv4Pl",
-    "module": "gh/jodarell/tv4play-tizen",
-    "version": "0.2.1"
+    "version": "0.3.0",
+    "port": 8743,
+    "module": "gh/jodarell/tv4play-tizen@0.1"
   }
 }

@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test'), assert = require('node:assert');
 const { generateKeyPairSync, createVerify, createHash } = require('crypto');
-const { files, helper } = require('../tools/build.js');
+const { files, engine } = require('../tools/build.js');
 const sign = require('../tools/sign.js'), zip = require('../tools/zip.js');
 const shortcuts = require('../shortcuts.json');
 
@@ -16,10 +16,17 @@ test('every shortcut has a valid, unique package id and complete files', () => {
   }
 });
 
-test('the published helpers match the source', () => {
+test('the published engine matches the source, and is in every app', () => {
+  assert.strictEqual(require('fs').readFileSync(`${__dirname}/../app/engine.js`, 'utf8').replace(/\r\n/g, '\n'), engine());
   for (const key of Object.keys(shortcuts)) {
-    assert.strictEqual(require('fs').readFileSync(`${__dirname}/../helpers/${key}/open.js`, 'utf8'), helper(key).toString());
+    assert.ok(files(key).find(f => f.name === 'service.js').data.toString().includes(JSON.stringify(engine())));
   }
+});
+
+test('ports are unique, and none is used by TizenBrew or its modules', () => {
+  const ports = Object.values(shortcuts).flatMap(s => [s.port, ...(s.modulePort ? [s.modulePort.to] : [])]);
+  assert.strictEqual(new Set(ports).size, ports.length);
+  for (const taken of [8081, 8085, 8095, 8732]) assert.ok(!ports.includes(taken));
 });
 
 test('the signature covers every file, and the property digests equal those of Tizen\'s own tools', () => {

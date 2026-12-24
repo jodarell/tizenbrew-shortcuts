@@ -1,52 +1,44 @@
 # TizenBrew shortcuts
 
-Samsung TV home screen icons that open one [TizenBrew](https://github.com/reisxd/TizenBrew) module directly.
-There are shortcuts for [TizenTube](https://github.com/reisxd/TizenTube) (YouTube),
-[twitch-tizen](https://github.com/jodarell/twitch-tizen) and [tv4play-tizen](https://github.com/jodarell/tv4play-tizen).
-Each shortcut is a tiny app. It contains nothing of the module itself, so modules keep updating through TizenBrew.
+Samsung TV home screen icons for YouTube, Twitch and TV4 Play without ads. Each icon is a small app of its own that runs one
+[TizenBrew](https://github.com/reisxd/TizenBrew) module: [TizenTube](https://github.com/reisxd/TizenTube),
+[twitch-tizen](https://github.com/jodarell/twitch-tizen) or [tv4play-tizen](https://github.com/jodarell/tv4play-tizen).
+TizenBrew does not have to be installed or running, and is not changed.
 
-## Status
+## Status (0.3.0)
 
-- Tested on a PC against TizenBrew's real service code (2.0.5) in a simulated TV.
-- The signatures are validated with Java's XML signature checker.
-- On a Samsung QE65Q60B (Tizen 6.5), version 0.2.0 could be installed and started TizenBrew. That the shortcuts open the
-  right module has not been shown on a TV yet.
+- Shown on a Samsung QE65Q60B (Tizen 6.5), with the service running on a PC and connected to TizenBrew's page: the service
+  adds TizenTube to YouTube and tv4play-tizen to TV4 Play, and both open.
+- Shown on a PC only: everything else, in a simulated TV that blocks connections between apps like the real one.
+- Not shown yet: that the TV accepts the apps with a service of their own, and starts them with debugging.
+
+Versions 0.1 and 0.2 opened the module inside TizenBrew. That cannot work on this TV: an app cannot connect to another app's
+service, so the icons only ever reached TizenBrew's menu.
 
 ## How it works
 
-TizenBrew can open a module for another app, but its normal route can crash its service after a cold start, and
-sometimes loses the "open the module" event. The shortcut does not use that route. It asks TizenBrew's service to load
-a small helper script (`helpers/<name>/open.js`, from this repository's release) into TizenBrew's start page, in the
-same way as a module's own script. The helper opens the module that is installed in TizenBrew, whatever its version.
+1. The start page starts the app's own service. The service gets the module's `package.json` and script from jsDelivr.
+2. A module that is a whole app (Twitch) is served by the service, together with the module's own service, and opened.
+3. A module that changes a website (YouTube, TV4 Play) needs its script added to the site. The page closes, and the service
+   asks the TV's debugging service (`127.0.0.1:26101`) to start the same app with debugging. It connects to the new page,
+   which then opens the website, and the service adds the script to every page. This is TizenBrew's method, so it needs
+   Developer Mode with Host PC IP `127.0.0.1`.
 
-Modules that are whole apps, such as Twitch, need care: when they are launched the usual way, TizenBrew marks debugging
-as off, and if its start page sees that too early, it restarts TizenBrew and the app is lost. The helper starts the app's
-service with a separate command instead.
-
-If TizenBrew is already open, a plain launch only brings back the module that was open. TizenBrew's start page is also the
-only thing that can start its service, so if the service has died, nothing would answer. The shortcut therefore launches
-TizenBrew with an explicit operation. Tizen's [web runtime](https://github.com/crosswalk-project/crosswalk-tizen)
-(an older, public version) then reloads the start page. If that has no effect within 10 seconds, the shortcut asks the
-service to restart TizenBrew instead.
+`src/service.js` and `src/start.js` can only change with a new installation. The rest is `app/engine.js`, which the service
+loads from this repository's newest 0.3.x tag. If that is missing or cannot be read, the installed copy is used.
 
 ## Known limits
 
-- If the TV neither reloads nor restarts an open TizenBrew, the open module comes back. Leave it with Back, then use the
-  shortcut.
-- TizenBrew remembers a helper that could not be downloaded until the TV is restarted.
-- If the helper reaches a page that has just been replaced, a TV with Node.js 15 or later would stop TizenBrew's
-  service. The next shortcut starts it again. Which Node.js version Tizen 6.5 has is not known.
-- Do not combine with TizenBrew's own autostart of a module.
+- Each icon has its own storage, so sign in once in each, also if you are signed in through TizenBrew.
+- The YouTube icon does not run TizenTube's casting service.
 
 ## Build
 
-    npm run build      # helpers/, dist/<name>/, and dist/<name>.wgt when .signing/ holds the certificates
+    npm run build      # app/engine.js, dist/<name>/, and dist/<name>.wgt when .signing/ holds the certificates
     npm test           # packaging and signature
-    npm run e2e        # start-up scenarios in a simulated TV
+    npm run e2e        # start-up scenarios in a simulated TV; needs Chrome and Node.js 20.10 or later
 
 `tools/make-certificates.sh` creates `.signing/` from Tizen's public certificate package. The folder is never committed.
-Keep it: the TV only accepts an update of a shortcut that is signed with the same author key.
-For `npm run e2e`, put TizenBrew's `service-nextgen/service` folder (with `npm install` run in it) in `.tizenbrew/service`,
-and `tizenbrew-ui/src/components/WebSocketClient.js` in `.tizenbrew/`. TizenBrew is GPL-3.0 and is not included here.
+Keep it: the TV only accepts an update of an app that is signed with the same author key.
 
-To add a shortcut: add an entry to `shortcuts.json` with its own 10-character package id, and `icons/<name>.png` (512 x 423).
+To add an icon: add an entry to `shortcuts.json` with its own 10-character package id and port, and `icons/<name>.png` (512 x 423).

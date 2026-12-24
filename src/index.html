@@ -9,12 +9,11 @@ body { display: flex; flex-direction: column; align-items: center; justify-conte
 h1 { font-size: 72px; font-weight: 500; margin: 0 0 32px; }
 p { font-size: 34px; line-height: 1.4; margin: 0; max-width: 1200px; color: #ccc; white-space: pre-line; }
 </style>
-<script src="$WEBAPIS/webapis/webapis.js"></script>
 </head>
 <body>
-<h1>{{name}}</h1>
+<h1>{{title}}</h1>
 <p id="message">Startar …</p>
-<script>window.SHORTCUT = { name: '{{name}}', module: '{{module}}', helper: '{{helper}}' };</script>
-<script src="shortcut.js"></script>
+<script>window.ICON = { service: '{{package}}.Service', port: {{port}} };</script>
+<script src="start.js"></script>
 </body>
 </html>
